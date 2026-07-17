@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+coverage/
+
+# Environment files
+.env
+.env.local
+.env.development
+.env.test
+.env.production
+.env.*.local
+
+# Keep the template
+!.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# AWS
+.aws/
+.aws-sam/
+cdk.out/
+samconfig.toml
+
+# Serverless
+.serverless/
+
+# IDE files
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+
+# Local uploads and résumés
+uploads/
+resumes/
+test-resumes/private/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
