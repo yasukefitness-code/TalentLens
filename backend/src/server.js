@@ -3,9 +3,11 @@ const cors = require("cors");
 const dotenv = require("dotenv");
 const helmet = require("helmet");
 const morgan = require("morgan");
+const multer = require("multer");
 
 const healthRoutes = require("./routes/healthRoutes");
 const candidateRoutes = require("./routes/candidateRoutes");
+const resumeRoutes = require("./routes/resumeRoutes");
 
 dotenv.config();
 
@@ -23,6 +25,7 @@ app.use(morgan("dev"));
 
 app.use("/api/health", healthRoutes);
 app.use("/api/candidates", candidateRoutes);
+app.use("/api/resumes", resumeRoutes);
 
 app.get("/", (req, res) => {
   res.json({
@@ -35,6 +38,30 @@ app.use((req, res) => {
   res.status(404).json({
     message: "Route not found",
   });
+});
+
+app.use((err, req, res, next) => {
+  console.error(err);
+
+  if (err instanceof multer.MulterError) {
+    if (err.code === "LIMIT_FILE_SIZE") {
+      return res.status(400).json({
+        message: "Résumé must be 5 MB or smaller.",
+      });
+    }
+
+    return res.status(400).json({
+      message: err.message,
+    });
+  }
+
+  if (err) {
+    return res.status(400).json({
+      message: err.message || "An unexpected error occurred.",
+    });
+  }
+
+  next();
 });
 
 app.listen(PORT, () => {
