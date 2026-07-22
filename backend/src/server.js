@@ -8,6 +8,7 @@ const multer = require("multer");
 const healthRoutes = require("./routes/healthRoutes");
 const candidateRoutes = require("./routes/candidateRoutes");
 const resumeRoutes = require("./routes/resumeRoutes");
+const jobRoutes = require("./routes/jobRoutes");
 
 dotenv.config();
 
@@ -26,6 +27,7 @@ app.use(morgan("dev"));
 app.use("/api/health", healthRoutes);
 app.use("/api/candidates", candidateRoutes);
 app.use("/api/resumes", resumeRoutes);
+app.use("/api/jobs", jobRoutes);
 
 app.get("/", (req, res) => {
   res.json({

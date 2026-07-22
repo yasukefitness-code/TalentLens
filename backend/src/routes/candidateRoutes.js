@@ -4,14 +4,24 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 
-const router = express.Router();
+const {
+  getCandidates,
+  getCandidateById,
+  addCandidate,
+} = require("../data/candidateStore");
 
-const candidates = [];
+const { getJobById } = require("../data/jobStore");
+
+const { scoreCandidate } = require("../services/candidateScoringService");
+
+const router = express.Router();
 
 const uploadDirectory = path.join(__dirname, "../../uploads");
 
 if (!fs.existsSync(uploadDirectory)) {
-  fs.mkdirSync(uploadDirectory, { recursive: true });
+  fs.mkdirSync(uploadDirectory, {
+    recursive: true,
+  });
 }
 
 const storage = multer.diskStorage({
@@ -20,9 +30,9 @@ const storage = multer.diskStorage({
   },
 
   filename: (req, file, callback) => {
-    const uniqueName = `${Date.now()}-${crypto.randomUUID()}${path.extname(
-      file.originalname,
-    )}`;
+    const extension = path.extname(file.originalname);
+
+    const uniqueName = `${Date.now()}-${crypto.randomUUID()}${extension}`;
 
     callback(null, uniqueName);
   },
@@ -30,7 +40,6 @@ const storage = multer.diskStorage({
 
 const allowedMimeTypes = [
   "application/pdf",
-  "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ];
 
@@ -43,15 +52,24 @@ const upload = multer({
 
   fileFilter: (req, file, callback) => {
     if (!allowedMimeTypes.includes(file.mimetype)) {
-      return callback(new Error("Only PDF, DOC, and DOCX files are allowed."));
+      return callback(new Error("Only PDF and DOCX files are allowed."));
     }
 
     callback(null, true);
   },
 });
 
+function cleanStringArray(values) {
+  if (!Array.isArray(values)) {
+    return [];
+  }
+
+  return values.map((value) => String(value).trim()).filter(Boolean);
+}
+
 router.post("/", (req, res) => {
   const {
+    jobId,
     firstName,
     lastName,
     email,
@@ -59,43 +77,92 @@ router.post("/", (req, res) => {
     jobTitle,
     yearsOfExperience,
     skills,
+    education,
+    certifications,
   } = req.body;
 
-  if (!firstName || !lastName || !email || !jobTitle) {
+  if (!jobId) {
     return res.status(400).json({
-      message: "First name, last name, email, and job title are required.",
+      message: "A job profile must be selected.",
     });
   }
 
+  const job = getJobById(jobId);
+
+  if (!job) {
+    return res.status(404).json({
+      message: "The selected job profile was not found.",
+    });
+  }
+
+  if (!firstName?.trim() || !lastName?.trim()) {
+    return res.status(400).json({
+      message: "First name and last name are required.",
+    });
+  }
+
+  if (!email?.trim()) {
+    return res.status(400).json({
+      message: "Email is required.",
+    });
+  }
+
+  const candidateData = {
+    jobId,
+
+    firstName: firstName.trim(),
+
+    lastName: lastName.trim(),
+
+    email: email.trim().toLowerCase(),
+
+    phone: phone?.trim() || "",
+
+    jobTitle: jobTitle?.trim() || "",
+
+    yearsOfExperience: Number(yearsOfExperience) || 0,
+
+    skills: cleanStringArray(skills),
+
+    education: education?.trim() || "",
+
+    certifications: cleanStringArray(certifications),
+  };
+
+  const score = scoreCandidate(candidateData, job);
+
   const candidate = {
     id: crypto.randomUUID(),
-    firstName: firstName.trim(),
-    lastName: lastName.trim(),
-    email: email.trim().toLowerCase(),
-    jobTitle: jobTitle.trim(),
-    phone: phone?.trim() || "",
-    yearsOfExperience: Number(yearsOfExperience) || 0,
-    skills: Array.isArray(skills) ? skills : [],
+
+    ...candidateData,
+
+    job: {
+      id: job.id,
+      jobTitle: job.jobTitle,
+    },
+
+    score,
+
     resume: null,
-    status: "Submitted",
+
+    status: "Scored",
+
     createdAt: new Date().toISOString(),
   };
 
-  candidates.push(candidate);
+  addCandidate(candidate);
 
   return res.status(201).json({
-    message: "Candidate submitted successfully.",
+    message: "Candidate submitted and scored successfully.",
     candidate,
   });
 });
 
 router.post("/:candidateId/resume", upload.single("resume"), (req, res) => {
-  const candidate = candidates.find(
-    (item) => item.id === req.params.candidateId,
-  );
+  const candidate = getCandidateById(req.params.candidateId);
 
   if (!candidate) {
-    if (req.file?.path) {
+    if (req.file?.path && fs.existsSync(req.file.path)) {
       fs.unlinkSync(req.file.path);
     }
 
@@ -125,6 +192,8 @@ router.post("/:candidateId/resume", upload.single("resume"), (req, res) => {
 });
 
 router.get("/", (req, res) => {
+  const candidates = getCandidates();
+
   return res.status(200).json({
     count: candidates.length,
     candidates,
@@ -132,9 +201,7 @@ router.get("/", (req, res) => {
 });
 
 router.get("/:candidateId", (req, res) => {
-  const candidate = candidates.find(
-    (item) => item.id === req.params.candidateId,
-  );
+  const candidate = getCandidateById(req.params.candidateId);
 
   if (!candidate) {
     return res.status(404).json({
